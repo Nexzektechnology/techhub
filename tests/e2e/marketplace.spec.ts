@@ -8,7 +8,29 @@ test('storefront, categories, search, product variants and wishlist',async({page
 });
 test('cart and checkout create a persistent unpaid reservation',async({page})=>{
   await page.goto('/products/sculpture-table-lamp');await page.getByRole('button',{name:'Add to bag',exact:true}).click();await page.goto('/cart');await expect(page.getByRole('heading',{name:'Sculpture table lamp',exact:true})).toBeVisible();await page.getByRole('link',{name:'Continue to checkout'}).click();
-  await page.getByLabel('Full name').fill('QA Customer');await page.getByLabel('Email',{exact:true}).fill('qa@example.com');await page.getByLabel('Phone number').fill('08012345678');await page.getByLabel('Street address').fill('123 QA Test Street');await page.getByLabel('City',{exact:true}).fill('Lagos');await page.getByRole('button',{name:'Continue to payment'}).click();await expect(page.getByRole('heading',{name:'Your order is reserved.'})).toBeVisible();await expect(page.getByText(/no charge has been made/)).toBeVisible();await page.goto('/account/orders');await expect(page.getByText(/QA Customer/)).toHaveCount(0);await expect(page.getByText(/Payment: pending/).first()).toBeVisible();
+  await page.getByLabel('Full name').fill('QA Customer');await page.getByLabel('Email',{exact:true}).fill('qa@example.com');await page.getByLabel('Phone number').fill('08012345678');await page.getByLabel('Street address').fill('123 QA Test Street');await page.getByLabel('City',{exact:true}).fill('Lagos');
+  const checkouts: {key:string;reference:string}[] = [];
+  await page.route('**/api/checkout', async route => {
+    const response = await route.fetch();
+    const data = await response.json();
+    checkouts.push({key:route.request().postDataJSON().key,reference:data.order.reference});
+    if (checkouts.length === 1) {
+      await route.abort('connectionreset');
+      return;
+    }
+    await route.fulfill({response});
+  });
+  const pay = page.getByRole('button',{name:'Continue to payment'});
+  await pay.click();
+  await expect(page.getByRole('alert').filter({hasText:'Try again with the same delivery details.'})).toBeVisible();
+  await expect(page.getByLabel('Full name')).toHaveValue('QA Customer');
+  await expect(page.getByLabel('Street address')).toHaveValue('123 QA Test Street');
+  await pay.click();
+  await expect(page.getByRole('heading',{name:'Your order is reserved.'})).toBeVisible();
+  expect(checkouts).toHaveLength(2);
+  expect(checkouts[1]).toEqual(checkouts[0]);
+  await expect(page.getByText(`Order reference: ${checkouts[0].reference}`)).toBeVisible();
+  await expect(page.getByText(/no charge has been made/)).toBeVisible();await page.goto('/account/orders');await expect(page.getByText(/QA Customer/)).toHaveCount(0);await expect(page.getByText(/Payment: pending/).first()).toBeVisible();
 });
 test('theme preview, draft isolation, publication and rollback',async({page,request})=>{
   test.setTimeout(90000);

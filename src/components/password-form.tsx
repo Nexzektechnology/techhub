@@ -13,7 +13,7 @@ export function PasswordForm({ reset = false, expired = false, email, verified =
     {reset && verified && <p className="info-message" role="status">Recovery link verified. Choose your new password below.</p>}
     {expired && <p className="info-message">This email link has expired or already been used. Request a new one below.</p>}
     {message ? <div className="form-panel"><p role="status">{message}</p><Link href={reset?"/workspaces":"/login"} className="button">{reset ? 'Open your workspace' : 'Back to sign in'}<ArrowRight size={17} /></Link></div> :
-      <form className="form-panel" onSubmit={async event => {
+      <form className="form-panel" method="post" onSubmit={async event => {
         event.preventDefault(); setBusy(true); setError('');
         const form = new FormData(event.currentTarget);
         if (reset && form.get('password') !== form.get('confirmation')) { setError('Your passwords don’t match.'); setBusy(false); return; }

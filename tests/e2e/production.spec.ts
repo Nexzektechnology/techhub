@@ -24,6 +24,17 @@ test('password visibility toggles preserve the entered value without submitting 
   await expect(page).toHaveURL(new RegExp(path+'$'));
  }
 });
+test.describe('before authentication JavaScript loads',()=>{
+  test.use({javaScriptEnabled:false});
+  test('keeps sign-in and registration from submitting credentials during page startup',async({page})=>{
+    await page.goto('/login');
+    await expect(page.getByRole('button',{name:/^Sign in/})).toBeDisabled();
+    await expect(page.locator('form.form-panel')).toHaveAttribute('method','post');
+    await page.goto('/register');
+    await expect(page.getByRole('button',{name:/^Create account/})).toBeDisabled();
+    await expect(page.locator('form.form-panel')).toHaveAttribute('method','post');
+  });
+});
 test('password recovery, expired links and reset session guard',async({page})=>{
   await page.goto('/login');await page.getByRole('link',{name:'Forgot password?'}).click();await expect(page.getByRole('heading',{name:'Let’s get you back in.'})).toBeVisible();
   await page.getByLabel('Email address').fill('qa@example.com');await page.getByRole('button',{name:'Send recovery link'}).click();await expect(page.getByRole('alert').filter({hasText:'Connect Supabase'})).toContainText('Connect Supabase');

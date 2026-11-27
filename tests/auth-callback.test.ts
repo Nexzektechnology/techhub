@@ -17,6 +17,23 @@ it('keeps company registration through verified-email signup on the same trusted
  auth.exchangeCodeForSession.mockResolvedValue({data:{},error:null});expect((await GET(new Request(`${origin}/auth/confirm?code=test&next=/start`))).headers.get('location')).toBe(`${origin}/auth/verified?next=/start`);
 });
 
+it.each([
+  { error:{message:'Error sending confirmation email',status:500}, expected:503 },
+  { error:{message:'Email address not authorized',code:'email_address_not_authorized',status:400}, expected:503 },
+  { error:{message:'Email rate limit exceeded',code:'over_email_send_rate_limit',status:429}, expected:429 },
+])('reports failed confirmation delivery with status $expected',async({error,expected})=>{
+  const log=vi.spyOn(console,'error').mockImplementation(()=>{});
+  try {
+    auth.signUp.mockResolvedValue({data:{session:null,user:null},error});
+    const response=await POST(request({action:'register',email:'owner@example.com',password:'company-test-password',next:'/start'}));
+    expect(response.status).toBe(expected);
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    const body=await response.json();
+    expect(body.error).toContain(expected===429?'Too many signup attempts':'confirmation email');
+    expect(body).not.toHaveProperty('confirmation');
+  } finally { log.mockRestore(); }
+});
+
 it('signs out only this browser session and prevents caching the logout response',async()=>{
   auth.signOut.mockResolvedValue({error:null});const response=await POST(request({action:'logout'}));
   expect(response.status).toBe(200);expect(auth.signOut).toHaveBeenCalledWith({scope:'local'});expect(await response.json()).toEqual({ok:true});expect(response.headers.get('cache-control')).toContain('no-store');
@@ -31,6 +48,15 @@ it('sends recovery back to the origin where the request and PKCE cookies were cr
   const response=await POST(request({action:'recover',email:'qa@example.com'}));
   expect(response.status).toBe(200);
   expect(auth.resetPasswordForEmail).toHaveBeenCalledWith('qa@example.com',{redirectTo:`${origin}/auth/confirm?next=/reset-password`});
+});
+it('returns an error without a recovery link when Supabase cannot send the email',async()=>{
+  const log=vi.spyOn(console,'error').mockImplementation(()=>{});
+  try {
+    auth.resetPasswordForEmail.mockResolvedValue({error:{message:'SMTP unavailable',status:500}});
+    const response=await POST(request({action:'recover',email:'qa@example.com'}));
+    expect(response.ok).toBe(false);
+    expect(await response.json()).toEqual({error:'Unable to send a recovery email right now. Please try again later.'});
+  } finally { log.mockRestore(); }
 });
 it('recognizes recovery PKCE callbacks even when Supabase falls back to the homepage',async()=>{
   auth.exchangeCodeForSession.mockResolvedValue({data:{redirectType:'recovery'},error:null});

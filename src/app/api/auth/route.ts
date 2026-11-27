@@ -28,8 +28,11 @@ export async function POST(req: Request) {
     }
     if (input.action === 'recover') {
       const { error } = await db.auth.resetPasswordForEmail(input.email, { redirectTo: `${origin}/auth/confirm?next=/reset-password` });
-      if (error) throw new Error('Unable to send a recovery email right now. Please try again later.');
-      return NextResponse.json({ ok: true, message: 'If an account uses that email, a recovery link is on its way. Check your inbox and spam folder.' });
+      if (error) {
+        console.error('Supabase password recovery email failed', { code: error.code, status: error.status });
+        throw new Error('Unable to send a recovery email right now. Please try again later.');
+      }
+      return NextResponse.json({ ok: true, message: 'If an account uses that email, a recovery link is on its way. Check your inbox and spam folder.' }, { headers: { 'Cache-Control': 'no-store' } });
     }
     if (input.action === 'update-password') {
       const { data: { user } } = await db.auth.getUser();
@@ -42,7 +45,18 @@ export async function POST(req: Request) {
     const result = input.action === 'register'
       ? await db.auth.signUp({ email: input.email, password: input.password, options: { emailRedirectTo: `${origin}/auth/confirm${input.next ? `?next=${input.next}` : ''}` } })
       : await db.auth.signInWithPassword({ email: input.email, password: input.password });
-    if (result.error) throw new Error(input.action === 'login' ? 'Unable to sign in. Check your email and password, or confirm your email first.' : result.error.message);
+    if (result.error) {
+      if (input.action === 'login') throw new Error('Unable to sign in. Check your email and password, or confirm your email first.');
+      const { code, status, message } = result.error;
+      if (status === 429 || code === 'over_email_send_rate_limit') {
+        return NextResponse.json({ error: 'Too many signup attempts. Wait a few minutes, then try again.' }, { status: 429, headers: { 'Cache-Control': 'no-store' } });
+      }
+      if (code === 'email_address_not_authorized' || message.toLowerCase() === 'error sending confirmation email') {
+        console.error('Supabase signup confirmation email failed', { code, status });
+        return NextResponse.json({ error: 'We couldn’t send your confirmation email. Please try creating your account again in a few minutes.' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      }
+      throw new Error(message);
+    }
     if(result.data.session){
       const staff=await db.rpc('company_claim_staff');if(staff.error)throw new Error('Signed in, but company access could not be activated. Please try again.');
       const {error:accessError}=await db.rpc('business_claim_access');
@@ -57,6 +71,7 @@ export async function POST(req: Request) {
     if(result.data.session&&result.data.user){const {data:profile}=await db.from('profiles').select('role').eq('id',result.data.user.id).single();redirect=profile?.role==='admin'||profile?.role==='operations'?'/admin':profile?.role==='driver'?'/driver':profile?.role==='merchant'?'/merchant':'/account';}
     if(result.data.session){const {data:business}=await db.rpc('business_context');if(business&&redirect==='/account')redirect='/staff';}
     if(redirect==='/account'&&result.data.session){const {data:workspaces}=await db.rpc('my_company_workspaces');if(workspaces?.length)redirect='/workspaces';}
+    if(redirect==='/account'&&result.data.session){const {data:partners}=await db.rpc('my_affiliate_workspaces');if(partners?.length)redirect='/workspaces';}
     return NextResponse.json({ ok: true, confirmation: !result.data.session, redirect });
   } catch (error) { return failure(error); }
 }

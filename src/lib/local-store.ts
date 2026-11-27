@@ -88,6 +88,9 @@ export class LocalStore {
       const items = input.items.map(i => {
         const p = this.get<Product>('products', i.product_id);
         if (!p || !p.active || this.get<RecordRow>('merchants',p.merchant_id)?.data.status !== 'approved') throw new Error('Product no longer available');
+        if (i.expected_price_kobo !== undefined && i.expected_price_kobo !== p.price_kobo) {
+          throw new Error('Prices changed. Refresh your bag prices and review the total before continuing.');
+        }
         if (Object.keys(i.options).some(k => !p.options[k])) throw new Error('Invalid product option');
         for (const [key, values] of Object.entries(p.options)) if (!values.includes(i.options[key])) throw new Error(`Select a valid ${key} for ${p.name}`);
         quantities.set(p.id, (quantities.get(p.id) || 0) + i.quantity);

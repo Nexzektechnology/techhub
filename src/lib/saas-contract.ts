@@ -3,10 +3,10 @@ import {defaultTheme,type Theme} from './theme';
 import {reservedSubdomains} from './saas-domain-routing';
 
 export const onboardInput=z.object({
- key:z.uuid(),name:z.string().trim().min(2).max(100),
- slug:z.string().min(2).max(60).regex(/^[a-z0-9]+(-[a-z0-9]+)*$/).refine(s=>!reservedSubdomains.has(s),'Choose a business URL name other than this reserved name'),plan_id:z.string().min(2).max(40),
- registration_number:z.string().trim().max(100),category:z.string().trim().min(2).max(100),
- address:z.string().trim().max(500),email:z.email(),phone:z.string().trim().max(40),
+ key:z.uuid(),name:z.string().trim().min(2,'Enter your business name, for example Nexzek Technologies.').max(100,'Shorten your business name to 100 characters.'),
+ slug:z.string().min(2,'Use at least two letters or numbers for your workspace address, for example nexzek.').max(60,'Shorten your workspace address to 60 characters.').regex(/^[a-z0-9]+(-[a-z0-9]+)*$/,'Use small letters, numbers and hyphens, for example nexzek-technologies.').refine(s=>!reservedSubdomains.has(s),'This address is used by the platform. Add your business name, for example nexzek-shop.'),plan_id:z.string().min(2,'Choose a plan for your team.').max(40),
+ registration_number:z.string().trim().max(100,'Shorten the registration number to 100 characters.'),category:z.string().trim().min(2,'Tell us what your business does, for example Retail, Distribution or Services.').max(100,'Shorten the business category to 100 characters.'),
+ address:z.string().trim().max(500,'Shorten the address to 500 characters.'),email:z.email('Enter a complete business email, for example owner@yourbusiness.com.'),phone:z.string().trim().max(40,'Enter a phone number using no more than 40 characters.'),
  primary:z.string().regex(/^#[0-9a-fA-F]{6}$/),
 }).strict();
 export function companyTheme(name:string,primary:string,email:string,phone:string):Theme{

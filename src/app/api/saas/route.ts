@@ -21,9 +21,15 @@ export async function POST(req:Request){try{
   const {data,error}=await db.rpc(rpc,args);if(error)throw Error(error.message);
   return NextResponse.json({ok:true,data},{headers:{'Cache-Control':'private, no-store'}});
  }
- const input=onboardInput.parse(raw);const {key,primary,...registration}=input;
+ const parsed=onboardInput.safeParse(raw);
+ if(!parsed.success){const fields:Record<string,string>={};for(const issue of parsed.error.issues)fields[String(issue.path[0])]||=issue.message;return NextResponse.json({error:'Check your company details using the instructions beside each field.',fields},{status:400,headers:{'Cache-Control':'no-store'}});}
+ const input=parsed.data;const {key,primary,...registration}=input;
  const brand=companyTheme(input.name,primary,input.email,input.phone);assertPublishable(brand);
  const {data,error}=await db.rpc('saas_onboard',{p_key:key,p_input:registration,p_brand:brand});
- if(error)throw Error(error.code==='23505'?'This company URL is already registered':error.message);
+ if(error){
+  if(error.code==='23505')return NextResponse.json({error:'This workspace address is already in use.',fields:{slug:`“${input.slug}” already belongs to a company. Add your town or a number, for example ${input.slug.slice(0,58).replace(/-+$/,'')}-2.`}},{status:400,headers:{'Cache-Control':'no-store'}});
+  if(error.message==='Registration key already used')throw Error('A workspace may already have been created from this page. Open Your workspaces to check it before creating another company.');
+  throw Error(error.message);
+ }
  return NextResponse.json({ok:true,company_id:data,redirect:`/company/${input.slug}/settings`},{headers:{'Cache-Control':'private, no-store'}});
 }catch(e){return failure(e);}}

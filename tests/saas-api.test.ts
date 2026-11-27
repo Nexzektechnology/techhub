@@ -19,6 +19,11 @@ it('rejects cross-origin mutation before querying identity-scoped data or callin
  expect((await command(request('/api/saas',{action:'cancel',company_id:invoice.company_id,cancel:true},'https://attacker.example'))).status).toBe(400);
  expect(mocks.rpc).not.toHaveBeenCalled();expect(mocks.trustedRpc).not.toHaveBeenCalled();
 });
+it('returns actionable field instructions and a context-specific suggestion for an occupied workspace address',async()=>{
+ const registration={key:'30000000-0000-4000-8000-000000000001',name:'Nexzek Technologies',slug:'nexzek-technologies',plan_id:'growth-30',registration_number:'',category:'Retail',email:'owner@example.com',phone:'',address:'',primary:'#2457C5'};
+ const invalid=await command(request('/api/saas',{...registration,category:'',email:'bad'}));expect(invalid.status).toBe(400);expect(await invalid.json()).toMatchObject({fields:{category:expect.stringContaining('Retail'),email:expect.stringContaining('owner@yourbusiness.com')}});expect(mocks.rpc).not.toHaveBeenCalled();
+ mocks.rpc.mockResolvedValue({error:{code:'23505',message:'duplicate key value violates unique constraint'}});const duplicate=await command(request('/api/saas',registration));expect(duplicate.status).toBe(400);expect(await duplicate.json()).toMatchObject({fields:{slug:expect.stringContaining('nexzek-technologies-2')}});expect(duplicate.headers.get('cache-control')).toBe('no-store');
+});
 it('uses the SQL-authorized company selector and never accepts a client payment amount',async()=>{
  const r=await billing(request('/api/saas/billing',{action:'checkout',company_id:invoice.company_id,price_id:'30000000-0000-4000-8000-000000000007',amount:1}));expect(r.status).toBe(400);expect(mocks.fetch).not.toHaveBeenCalled();
  mocks.rpc.mockImplementation(async(name:string)=>name==='saas_rate_limit'?{data:null,error:null}:{error:{message:'Forbidden'}});expect((await billing(request('/api/saas/billing',{action:'checkout',company_id:invoice.company_id,price_id:'30000000-0000-4000-8000-000000000007'}))).status).toBe(403);expect(mocks.rpc).toHaveBeenCalledWith('saas_create_invoice',{p_company:invoice.company_id,p_price:'30000000-0000-4000-8000-000000000007'});expect(mocks.trustedRpc).not.toHaveBeenCalled();

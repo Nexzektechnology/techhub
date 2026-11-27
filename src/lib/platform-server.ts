@@ -15,6 +15,13 @@ export async function companySnapshot(slug:string):Promise<CompanySnapshot>{
     db.from('platform_modules').select('module,enabled').eq('company_id',id),db.from('platform_brand_versions').select('id,created_at').eq('company_id',id).order('created_at',{ascending:false}).limit(10),db.rpc('company_metrics',{p_company:id}),
   ]);if(results.some(r=>r.error))throw new Error('Company workspace unavailable');
   const [members,stores,assignments,visits,shifts,modules,versions,metrics]=results.map(r=>r.data||[]);
+  let salesTools:CompanySnapshot['salesTools'];
+  if(modules.some((module:{module:string;enabled:boolean})=>module.module==='commerce'&&module.enabled)){
+    const [read,manage,partners]=await Promise.all(['orders.read','orders.manage','affiliates.read'].map(permission=>
+      db.rpc('tenant_any_permission',{p_company:id,p_permission:permission})
+    ));
+    salesTools={collection:read.data===true&&manage.data===true,payments:read.data===true,partners:partners.data===true};
+  }
   if(role==='field_agent'){
     // An unfinished visit must remain recoverable beyond the recent-history window.
     const open=await db.from('field_visits').select('id,assignment_id,agent_id,started_at,completed_at,override_reason,task_report').eq('company_id',id).eq('agent_id',user.id).is('completed_at',null).order('started_at').limit(1);
@@ -28,5 +35,5 @@ export async function companySnapshot(slug:string):Promise<CompanySnapshot>{
     }
   }
   const missing=[...new Set((assignments as {store_id:string}[]).map(a=>a.store_id))].filter(id=>!(stores as {id:string}[]).some(s=>s.id===id));if(missing.length){const extra=await db.from('field_stores').select('*').eq('company_id',id).in('id',missing);if(extra.error)throw new Error('Assigned stores unavailable');stores.push(...(extra.data||[]));}
-  return {company:{...company,brand:themeSchema.safeParse(company.brand).success?company.brand:defaultTheme,brand_draft:themeSchema.safeParse(company.brand_draft).success?company.brand_draft:company.brand},role:role as CompanyRole,actorId:user.id,metrics,members,stores,assignments,visits,shifts,modules,versions} as CompanySnapshot;
+  return {company:{...company,brand:themeSchema.safeParse(company.brand).success?company.brand:defaultTheme,brand_draft:themeSchema.safeParse(company.brand_draft).success?company.brand_draft:company.brand},role:role as CompanyRole,actorId:user.id,salesTools,metrics,members,stores,assignments,visits,shifts,modules,versions} as CompanySnapshot;
 }

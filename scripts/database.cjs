@@ -9,6 +9,12 @@ async function main() {
     ssl: { rejectUnauthorized: true, ...(process.env.DATABASE_CA_PATH ? { ca: readFileSync(process.env.DATABASE_CA_PATH, 'utf8') } : {}) } });
   try {
     await client.connect();
+    // Supabase CLI-issued logins are NOINHERIT; choose only their authorized
+    // deployment role explicitly. Never interpolate an environment-supplied role.
+    if (process.env.SAAS_CLI_POSTGRES_ROLE === 'true') {
+      if (!/^cli_login_postgres(?:\.[a-z0-9]{20})?$/.test(decodeURIComponent(new URL(process.env.DATABASE_URL).username))) throw Error('CLI role selection requires a Supabase CLI-issued login');
+      await client.query('SET ROLE postgres');
+    }
     const tables = await client.query("select tablename from pg_tables where schemaname='public' order by tablename");
     console.log(`Connected. Public tables: ${tables.rows.map(r => r.tablename).join(', ') || '(empty)'}`);
     if (process.argv.includes('--check')) return;

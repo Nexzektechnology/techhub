@@ -18,6 +18,15 @@ describe('checkout & payment',()=>{
 it('contains usable product and category fixtures',()=>{expect(store.list('products')).toHaveLength(8);expect(store.list('categories')).toHaveLength(6);});
 it('reserves stock while preserving on-hand stock',()=>{store.checkout(customer,input());expect(store.get<Product>('products','p-lamp')?.reserved).toBe(1);expect(store.get<Product>('products','p-lamp')?.stock).toBe(12);});
 it('uses server-side prices and owner allocations',()=>{const i=input();i.items.push({product_id:'p-skincare',quantity:1,options:{}});const o=store.checkout(customer,i);expect(o.subtotal_kobo).toBe(6040000);expect(o.allocations).toHaveLength(2);});
+it('requires review of a changed quoted price before reserving stock',()=>{
+  const lamp=store.get<Product>('products','p-lamp')!;
+  const checkout=input();
+  checkout.items[0].expected_price_kobo=lamp.price_kobo+100;
+  expect(()=>store.checkout(customer,checkout)).toThrow('Refresh your bag prices');
+  expect(store.get<Product>('products',lamp.id)?.reserved).toBe(0);
+  checkout.items[0].expected_price_kobo=lamp.price_kobo;
+  expect(store.checkout(customer,checkout).subtotal_kobo).toBe(lamp.price_kobo);
+});
 it('requires valid variants',()=>{const i=input();i.items[0].product_id='p-shoes';expect(()=>store.checkout(customer,i)).toThrow('valid Size');i.items[0].options={Size:'40'};expect(store.checkout(customer,i).items[0].options.Size).toBe('40');});
 it('rejects insufficient stock and rolls back reservations',()=>{const i=input();i.items.push({product_id:'p-skincare',quantity:50,options:{}});expect(()=>store.checkout(customer,i)).toThrow('Insufficient stock');expect(store.get<Product>('products','p-lamp')?.reserved).toBe(0);});
 it('prevents duplicate cart lines from exceeding stock',()=>{const i=input();i.items[0].quantity=8;i.items.push({...i.items[0]});expect(()=>store.checkout(customer,i)).toThrow('Insufficient stock');});
