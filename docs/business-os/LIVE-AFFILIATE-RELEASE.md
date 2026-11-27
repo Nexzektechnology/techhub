@@ -20,6 +20,7 @@ The POS page at `/company/eedged2u/pos` also includes outstanding sales and coll
 - Full PostgreSQL archive backed up before migration; application/auth/storage restore matched 145 table counts. Managed extension objects were retained in the archive but excluded from local application restore execution. Storage contained no objects at backup time.
 - All 19 new migrations rehearsed against the restored database before production application.
 - Native PostgreSQL regression checks passed: 24 tests covering affiliate custody, serialized custody, POS credit and tenant-scope restoration.
+- Final combined repository regression suite passed: 452 tests across 92 files, using Vitest thread workers. The final checkout also passed TypeScript with no emitted files.
 - Vercel production build passed compilation and TypeScript checks.
 - After promotion, existing owner sign-in and authorized affiliate snapshot API returned successfully; company affiliate and POS pages returned HTTP 200 with the expected register/outstanding content.
 - Live verification was read-only. No test purchases, remittances or stock adjustments were made in production.
